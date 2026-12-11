@@ -90,6 +90,8 @@ const (
 
 	ActionCreateCart             Action = "create_cart"
 	ActionCreateOrder            Action = "CreateOrder"
+	ActionGetOrder               Action = "GetOrder"
+	ActionListOrders             Action = "ListOrders"
 	ActionListOrderSubscriptions Action = "ListOrderSubscriptions"
 
 	ActionCreateProduct Action = "CreateProduct"
@@ -132,6 +134,8 @@ const (
 	ActionDeletePaymentServiceProvider Action = "DeletePaymentServiceProvider"
 
 	ActionCreateCustomer Action = "CreateCustomer"
+	ActionGetCustomer    Action = "GetCustomer"
+	ActionListCustomers  Action = "ListCustomers"
 
 	ActionCreateApiKey Action = "CreateApiKey"
 	ActionListApiKeys  Action = "ListApiKeys"
@@ -145,6 +149,8 @@ const (
 	ActionRemoveItemFromCart  Action = "RemoveItemFromCart"
 	ActionProcessWebhook      Action = "ProcessWebhook"
 	ActionCreateSession       Action = "CreateSession"
+	ActionGetSubscription     Action = "GetSubscription"
+	ActionListSubscriptions   Action = "ListSubscriptions"
 	ActionUpdateSubscription  Action = "UpdateSubscription"
 	ActionPauseSubscription   Action = "PauseSubscription"
 	ActionResumeSubscription  Action = "ResumeSubscription"

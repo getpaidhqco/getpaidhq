@@ -61,6 +61,9 @@ func (s *SubscriptionHandler) renderDetails(ctx context.Context, orgId, id strin
 
 func (s *SubscriptionHandler) Get(c fuego.ContextNoBody) (SubscriptionResponse, error) {
 	authUser := AuthUserFrom(c)
+	if !s.authz.Enforce(authUser, port.ActionGetSubscription, c.PathParam("id")) {
+		return SubscriptionResponse{}, s.denied()
+	}
 	return s.renderDetails(c.Context(), authUser.OrgId, c.PathParam("id"))
 }
 
@@ -166,6 +169,9 @@ func (s *SubscriptionHandler) UpdateBillingAnchor(c fuego.ContextWithBody[Update
 
 func (s *SubscriptionHandler) List(c fuego.ContextNoBody) (ListResponse, error) {
 	authUser := AuthUserFrom(c)
+	if !s.authz.Enforce(authUser, port.ActionListSubscriptions, "") {
+		return ListResponse{}, s.denied()
+	}
 	pagination := GetPagination(c)
 
 	details, total, err := s.subsService.ListDetails(c.Context(), authUser.OrgId, pagination)
@@ -184,6 +190,9 @@ func (s *SubscriptionHandler) List(c fuego.ContextNoBody) (ListResponse, error) 
 
 func (s *SubscriptionHandler) ListPayments(c fuego.ContextNoBody) (ListResponse, error) {
 	authUser := AuthUserFrom(c)
+	if !s.authz.Enforce(authUser, port.ActionListPayments, c.PathParam("id")) {
+		return ListResponse{}, s.denied()
+	}
 	pagination := GetPagination(c)
 
 	payments, total, err := s.subsService.FindSubscriptionPayments(c.Context(), domain.EntityKey{

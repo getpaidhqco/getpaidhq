@@ -4,19 +4,18 @@ import (
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/option"
 
+	"getpaidhq/internal/core/port"
 	"getpaidhq/internal/core/service"
 )
 
 // PaymentMethodHandler exposes the flat /payment-methods/{id} GET endpoint.
-// Payment methods are looked up by org + id (the read is authn-gated and
-// org-scoped, not role-gated), so this handler depends only on the
-// CustomerService — not on any sibling handler.
 type PaymentMethodHandler struct {
 	customerService *service.CustomerService
+	authz           port.Authz
 }
 
-func NewPaymentMethodHandler(customerService *service.CustomerService) *PaymentMethodHandler {
-	return &PaymentMethodHandler{customerService: customerService}
+func NewPaymentMethodHandler(customerService *service.CustomerService, authz port.Authz) *PaymentMethodHandler {
+	return &PaymentMethodHandler{customerService: customerService, authz: authz}
 }
 
 func (s *PaymentMethodHandler) RegisterRoutes(srv *fuego.Server) {
@@ -25,6 +24,9 @@ func (s *PaymentMethodHandler) RegisterRoutes(srv *fuego.Server) {
 }
 
 func (s *PaymentMethodHandler) Get(c fuego.ContextNoBody) (PaymentMethodResponse, error) {
+	if err := enforce(c, s.authz, port.ActionGetPaymentMethod); err != nil {
+		return PaymentMethodResponse{}, err
+	}
 	authUser := AuthUserFrom(c)
 	pm, err := s.customerService.GetPaymentMethod(c.Context(), authUser.OrgId, c.PathParam("id"))
 	if err != nil {

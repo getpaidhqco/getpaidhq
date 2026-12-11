@@ -313,7 +313,7 @@ func TestOrderHandler_Get(t *testing.T) {
 		&fakeSessionRepo{}, &recordingEngine{},
 		nil,
 	)
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+	ts := newTestServer(fixedAuthMiddleware(adminUser()))
 	h.RegisterRoutes(ts.api())
 
 	rec := doJSON(t, ts, http.MethodGet, "/api/orders/ord_1", nil)
@@ -335,7 +335,7 @@ func TestOrderHandler_Get_NotFound(t *testing.T) {
 		&fakeSessionRepo{}, &recordingEngine{},
 		nil,
 	)
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+	ts := newTestServer(fixedAuthMiddleware(adminUser()))
 	h.RegisterRoutes(ts.api())
 
 	rec := doJSON(t, ts, http.MethodGet, "/api/orders/ord_x", nil)
@@ -353,7 +353,7 @@ func TestOrderHandler_List(t *testing.T) {
 		&fakeSessionRepo{}, &recordingEngine{},
 		nil,
 	)
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+	ts := newTestServer(fixedAuthMiddleware(adminUser()))
 	h.RegisterRoutes(ts.api())
 
 	rec := doJSON(t, ts, http.MethodGet, "/api/orders?page=1&limit=5", nil)
@@ -364,6 +364,39 @@ func TestOrderHandler_List(t *testing.T) {
 	assert.Equal(t, 3, got.Meta.Total)
 	assert.Equal(t, 1, got.Meta.Page)
 	assert.Equal(t, 5, got.Meta.Limit)
+}
+
+func TestOrderHandler_ReadAuthzDenied(t *testing.T) {
+	roles := []struct {
+		name string
+		user port.AuthUser
+	}{
+		{"owner", ownerUser()},
+		{"member", memberUser()},
+		{"support", supportUser()},
+	}
+	paths := []string{"/api/orders", "/api/orders/ord_1"}
+	for _, r := range roles {
+		for _, path := range paths {
+			t.Run(r.name+"_"+path, func(t *testing.T) {
+				orderRepo := &fakeOrderRepo{
+					byId:       domain.Order{OrgId: "org_1", Id: "ord_1"},
+					listResult: []domain.Order{{Id: "ord_1"}},
+				}
+				h := newOrderHandlerForTest(t,
+					orderRepo, &fakeCustomerRepo{}, &fakeSubRepo{}, &fakeCartRepo{},
+					&fakeProductRepo{}, &fakePriceRepo{}, &fakePaymentMethodRepo{}, &fakePaymentRepo{},
+					&fakeSessionRepo{}, &recordingEngine{},
+					nil,
+				)
+				ts := newTestServer(fixedAuthMiddleware(r.user))
+				h.RegisterRoutes(ts.api())
+
+				rec := doJSON(t, ts, http.MethodGet, path, nil)
+				assertErrorEnvelope(t, rec, http.StatusForbidden, string(errors2.ForbiddenError))
+			})
+		}
+	}
 }
 
 func TestOrderHandler_CompleteOrder(t *testing.T) {

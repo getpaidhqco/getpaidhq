@@ -237,6 +237,9 @@ func (o *OrderHandler) ListSubscriptions(c fuego.ContextNoBody) ([]SubscriptionR
 }
 
 func (o *OrderHandler) List(c fuego.ContextNoBody) (ListResponse, error) {
+	if err := enforce(c, o.authz, port.ActionListOrders); err != nil {
+		return ListResponse{}, err
+	}
 	authUser := AuthUserFrom(c)
 	pagination := GetPagination(c)
 
@@ -260,6 +263,9 @@ func (o *OrderHandler) List(c fuego.ContextNoBody) (ListResponse, error) {
 }
 
 func (o *OrderHandler) Get(c fuego.ContextNoBody) (OrderResponse, error) {
+	if err := enforce(c, o.authz, port.ActionGetOrder); err != nil {
+		return OrderResponse{}, err
+	}
 	authUser := AuthUserFrom(c)
 	id := c.PathParam("id")
 

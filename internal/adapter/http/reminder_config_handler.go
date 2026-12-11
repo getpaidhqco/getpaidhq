@@ -14,10 +14,11 @@ import (
 type ReminderConfigHandler struct {
 	service *service.ReminderConfigService
 	logger  port.Logger
+	authz   port.Authz
 }
 
-func NewReminderConfigHandler(s *service.ReminderConfigService, logger port.Logger) *ReminderConfigHandler {
-	return &ReminderConfigHandler{service: s, logger: logger}
+func NewReminderConfigHandler(s *service.ReminderConfigService, logger port.Logger, authz port.Authz) *ReminderConfigHandler {
+	return &ReminderConfigHandler{service: s, logger: logger, authz: authz}
 }
 
 // ReminderConfigDTO is the wire shape for the per-tenant renewal-reminder
@@ -34,6 +35,9 @@ func (h *ReminderConfigHandler) RegisterRoutes(s *fuego.Server) {
 }
 
 func (h *ReminderConfigHandler) Get(c fuego.ContextNoBody) (ReminderConfigDTO, error) {
+	if err := enforce(c, h.authz, port.ActionGetSetting); err != nil {
+		return ReminderConfigDTO{}, err
+	}
 	authUser := AuthUserFrom(c)
 	cfg, err := h.service.ResolveReminderConfig(c.Context(), authUser.OrgId)
 	if err != nil {
@@ -43,6 +47,9 @@ func (h *ReminderConfigHandler) Get(c fuego.ContextNoBody) (ReminderConfigDTO, e
 }
 
 func (h *ReminderConfigHandler) Put(c fuego.ContextWithBody[ReminderConfigDTO]) (ReminderConfigDTO, error) {
+	if err := enforce(c, h.authz, port.ActionUpdateSetting); err != nil {
+		return ReminderConfigDTO{}, err
+	}
 	authUser := AuthUserFrom(c)
 	body, err := c.Body()
 	if err != nil {
