@@ -45,7 +45,7 @@ func TestSubscriptionHandler_Get(t *testing.T) {
 		}}
 		h := newSubscriptionHandlerForTest(t, subRepo, &fakePaymentRepo{}, &recordingEngine{})
 
-		ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+		ts := newTestServer(fixedAuthMiddleware(adminUser()))
 		h.RegisterRoutes(ts.api())
 
 		rec := doJSON(t, ts, http.MethodGet, "/api/subscriptions/sub_1", nil)
@@ -61,7 +61,7 @@ func TestSubscriptionHandler_Get(t *testing.T) {
 		subRepo := &fakeSubRepo{byIdErr: errors.New("missing")}
 		h := newSubscriptionHandlerForTest(t, subRepo, &fakePaymentRepo{}, &recordingEngine{})
 
-		ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+		ts := newTestServer(fixedAuthMiddleware(adminUser()))
 		h.RegisterRoutes(ts.api())
 
 		rec := doJSON(t, ts, http.MethodGet, "/api/subscriptions/sub_x", nil)
@@ -76,7 +76,7 @@ func TestSubscriptionHandler_List(t *testing.T) {
 	}}
 	h := newSubscriptionHandlerForTest(t, subRepo, &fakePaymentRepo{}, &recordingEngine{})
 
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+	ts := newTestServer(fixedAuthMiddleware(adminUser()))
 	h.RegisterRoutes(ts.api())
 
 	rec := doJSON(t, ts, http.MethodGet, "/api/subscriptions?page=0&limit=20", nil)
@@ -204,7 +204,7 @@ func TestSubscriptionHandler_ListPayments(t *testing.T) {
 	}}
 	h := newSubscriptionHandlerForTest(t, &fakeSubRepo{}, payRepo, &recordingEngine{})
 
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+	ts := newTestServer(fixedAuthMiddleware(adminUser()))
 	h.RegisterRoutes(ts.api())
 
 	rec := doJSON(t, ts, http.MethodGet, "/api/subscriptions/sub_1/payments?page=0&limit=10", nil)
@@ -216,16 +216,18 @@ func TestSubscriptionHandler_ListPayments(t *testing.T) {
 }
 
 func TestSubscriptionHandler_AuthzDenied(t *testing.T) {
-	// support has no permit rule for any subscription mutation → cedar
-	// denies before the service runs. One table-driven test covers all five
-	// mutating routes so a future authz regression on any of them fails
-	// loudly here.
+	// support has no permit rule for any subscription route → cedar
+	// denies before the service runs. One table-driven test covers all
+	// read and mutating routes so a future authz regression fails loudly.
 	cases := []struct {
 		name   string
 		method string
 		path   string
 		body   any
 	}{
+		{"Get", http.MethodGet, "/api/subscriptions/sub_1", nil},
+		{"List", http.MethodGet, "/api/subscriptions?page=0&limit=20", nil},
+		{"ListPayments", http.MethodGet, "/api/subscriptions/sub_1/payments?page=0&limit=10", nil},
 		{"Update", http.MethodPatch, "/api/subscriptions/sub_1", domain.UpdateSubscriptionRequest{Metadata: map[string]string{"k": "v"}}},
 		{"Pause", http.MethodPut, "/api/subscriptions/sub_1/pause", PauseSubscriptionRequest{}},
 		{"Resume", http.MethodPut, "/api/subscriptions/sub_1/resume", ResumeSubscriptionRequest{ResumeBehavior: domain.StartNewBillingPeriod}},
@@ -234,7 +236,7 @@ func TestSubscriptionHandler_AuthzDenied(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			subRepo := &fakeSubRepo{}
+			subRepo := &fakeSubRepo{byId: domain.Subscription{OrgId: "org_1", Id: "sub_1"}}
 			h := newSubscriptionHandlerForTest(t, subRepo, &fakePaymentRepo{}, &recordingEngine{})
 			ts := newTestServer(fixedAuthMiddleware(supportUser()))
 			h.RegisterRoutes(ts.api())
@@ -244,6 +246,27 @@ func TestSubscriptionHandler_AuthzDenied(t *testing.T) {
 			assertErrorEnvelope(t, rec, http.StatusForbidden, string(errors2.ForbiddenError))
 			assert.Empty(t, subRepo.updated, "service must not run when authz denies")
 		})
+	}
+
+	// Non-admin roles (owner, member) are also denied on read routes.
+	for _, role := range []struct {
+		name string
+		user port.AuthUser
+	}{
+		{"owner", ownerUser()},
+		{"member", memberUser()},
+	} {
+		for _, path := range []string{"/api/subscriptions/sub_1", "/api/subscriptions", "/api/subscriptions/sub_1/payments"} {
+			t.Run(role.name+"_"+path, func(t *testing.T) {
+				subRepo := &fakeSubRepo{byId: domain.Subscription{OrgId: "org_1", Id: "sub_1"}}
+				h := newSubscriptionHandlerForTest(t, subRepo, &fakePaymentRepo{}, &recordingEngine{})
+				ts := newTestServer(fixedAuthMiddleware(role.user))
+				h.RegisterRoutes(ts.api())
+
+				rec := doJSON(t, ts, http.MethodGet, path, nil)
+				assertErrorEnvelope(t, rec, http.StatusForbidden, string(errors2.ForbiddenError))
+			})
+		}
 	}
 }
 

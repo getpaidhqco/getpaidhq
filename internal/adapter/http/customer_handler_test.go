@@ -117,7 +117,7 @@ func TestCustomerHandler_Get(t *testing.T) {
 		}}
 		h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
 
-		ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+		ts := newTestServer(fixedAuthMiddleware(adminUser()))
 		h.RegisterRoutes(ts.api())
 
 		rec := doJSON(t, ts, http.MethodGet, "/api/customers/cus_1", nil)
@@ -130,13 +130,35 @@ func TestCustomerHandler_Get(t *testing.T) {
 		assert.Equal(t, "A", got.FirstName)
 	})
 
+	t.Run("non-admin roles are denied", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			user port.AuthUser
+		}{
+			{"owner", ownerUser()},
+			{"member", memberUser()},
+			{"support", supportUser()},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				custRepo := &fakeCustomerRepo{byId: domain.Customer{OrgId: "org_1", Id: "cus_1"}}
+				h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
+
+				ts := newTestServer(fixedAuthMiddleware(tc.user))
+				h.RegisterRoutes(ts.api())
+
+				rec := doJSON(t, ts, http.MethodGet, "/api/customers/cus_1", nil)
+				assertErrorEnvelope(t, rec, http.StatusForbidden, string(errors2.ForbiddenError))
+			})
+		}
+	})
+
 	t.Run("repo error maps to not_found envelope", func(t *testing.T) {
 		// CustomerService.Get wraps the underlying repo failure as a NotFound
 		// CustomError; the handler propagates that into the ApiError envelope.
 		custRepo := &fakeCustomerRepo{byIdErr: errors.New("nope")}
 		h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
 
-		ts := newTestServer(fixedAuthMiddleware(ownerUser()))
+		ts := newTestServer(fixedAuthMiddleware(adminUser()))
 		h.RegisterRoutes(ts.api())
 
 		rec := doJSON(t, ts, http.MethodGet, "/api/customers/cus_x", nil)
@@ -146,24 +168,48 @@ func TestCustomerHandler_Get(t *testing.T) {
 }
 
 func TestCustomerHandler_List(t *testing.T) {
-	custRepo := &fakeCustomerRepo{
-		listResult: []domain.Customer{
-			{Id: "cus_1", Email: "a@b.com"},
-			{Id: "cus_2", Email: "c@d.com"},
-		},
-	}
-	h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
+	t.Run("happy path (admin)", func(t *testing.T) {
+		custRepo := &fakeCustomerRepo{
+			listResult: []domain.Customer{
+				{Id: "cus_1", Email: "a@b.com"},
+				{Id: "cus_2", Email: "c@d.com"},
+			},
+		}
+		h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
 
-	ts := newTestServer(fixedAuthMiddleware(ownerUser()))
-	h.RegisterRoutes(ts.api())
+		ts := newTestServer(fixedAuthMiddleware(adminUser()))
+		h.RegisterRoutes(ts.api())
 
-	rec := doJSON(t, ts, http.MethodGet, "/api/customers?page=0&limit=10", nil)
+		rec := doJSON(t, ts, http.MethodGet, "/api/customers?page=0&limit=10", nil)
 
-	require.Equal(t, http.StatusOK, rec.Code)
-	var got ListResponse
-	decodeJSON(t, rec, &got)
-	assert.Equal(t, 2, got.Meta.Total)
-	assert.Equal(t, 10, got.Meta.Limit)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var got ListResponse
+		decodeJSON(t, rec, &got)
+		assert.Equal(t, 2, got.Meta.Total)
+		assert.Equal(t, 10, got.Meta.Limit)
+	})
+
+	t.Run("non-admin roles are denied", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			user port.AuthUser
+		}{
+			{"owner", ownerUser()},
+			{"member", memberUser()},
+			{"support", supportUser()},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				custRepo := &fakeCustomerRepo{listResult: []domain.Customer{{Id: "cus_1"}}}
+				h := newCustomerHandlerForTest(t, custRepo, &fakePaymentMethodRepo{}, newPubSub())
+
+				ts := newTestServer(fixedAuthMiddleware(tc.user))
+				h.RegisterRoutes(ts.api())
+
+				rec := doJSON(t, ts, http.MethodGet, "/api/customers?page=0&limit=10", nil)
+				assertErrorEnvelope(t, rec, http.StatusForbidden, string(errors2.ForbiddenError))
+			})
+		}
+	})
 }
 
 func TestCustomerHandler_CreatePaymentMethod(t *testing.T) {

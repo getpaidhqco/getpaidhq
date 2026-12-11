@@ -90,6 +90,9 @@ func (cc *CustomerHandler) UpdateCustomerPaymentMethod(c fuego.ContextWithBody[p
 }
 
 func (cc *CustomerHandler) Get(c fuego.ContextNoBody) (CustomerResponse, error) {
+	if err := enforce(c, cc.authz, port.ActionGetCustomer); err != nil {
+		return CustomerResponse{}, err
+	}
 	authUser := AuthUserFrom(c)
 	customer, err := cc.customerService.Get(c.Context(), authUser.OrgId, c.PathParam("id"))
 	if err != nil {
@@ -99,6 +102,9 @@ func (cc *CustomerHandler) Get(c fuego.ContextNoBody) (CustomerResponse, error) 
 }
 
 func (cc *CustomerHandler) List(c fuego.ContextNoBody) (ListResponse, error) {
+	if err := enforce(c, cc.authz, port.ActionListCustomers); err != nil {
+		return ListResponse{}, err
+	}
 	authUser := AuthUserFrom(c)
 	pagination := GetPagination(c)
 
